@@ -100,3 +100,21 @@ describe("roles", () => {
     expect(code(error)).toBe(PERMISSION_DENIED);
   });
 });
+
+describe("search", () => {
+  const search = (id: string, pattern: string) =>
+    asUserOn(app, id, (tx) => tx.select().from(component).where(sql`${component.id} in (select app.search_component_ids(${pattern}))`));
+
+  it("finds parts of the part number, name and description in any case", async () => {
+    for (const pattern of ["%sen-1001%", "%TEMPERATURE%", "%−40 to 125%"]) {
+      expect((await search("viewer-1", pattern)).map((c) => c.partNumber)).toEqual(["SEN-1001"]);
+    }
+  });
+  it("still hides drafts from a viewer, although the function itself sees every row", async () => {
+    expect(await search("viewer-1", "%Light sensor%")).toEqual([]);
+    expect(await search("editor-1", "%Light sensor%")).toHaveLength(1);
+  });
+  it("finds nothing when no user is set", async () => {
+    expect(await app.select().from(component).where(sql`id in (select app.search_component_ids('%sensor%'))`)).toEqual([]);
+  });
+});

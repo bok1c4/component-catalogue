@@ -1,0 +1,47 @@
+# Every pull request and every push to main: type check, the policy tests
+# against a real PostgreSQL, the browser tests, and a build of the image.
+# The token is read-only and no job holds a secret.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:up
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run e2e
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A throwaway key: this image is built to prove it builds, not to run.
+      - run: openssl rand -base64 32 > "$RUNNER_TEMP/actions_key"
+      - run: >
+          docker build --secret "id=actions_key,src=$RUNNER_TEMP/actions_key"
+          --build-arg "DEPLOYMENT_VERSION=$GITHUB_SHA" -t component-catalogue .

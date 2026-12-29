@@ -1,0 +1,86 @@
+# The app: two copies behind one Service. Not yet applied to a cluster
+# (README, "Hosting").
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalogue
+  labels: {app: catalogue}
+spec:
+  replicas: 2
+  strategy:
+    # An old copy serves until its successor is ready.
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector:
+    matchLabels: {app: catalogue}
+  template:
+    metadata:
+      labels: {app: catalogue}
+    spec:
+      # Next.js finishes the requests it has when it is asked to stop.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      # Two copies on one node would stop together.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app: catalogue}
+      containers:
+        - name: catalogue
+          image: ghcr.io/bok1c4/component-catalogue:REPLACE_WITH_COMMIT
+          env:
+            - {name: PORT, value: "3000"}
+            - {name: BETTER_AUTH_URL, value: "https://catalogue.example.com"}
+            # 2 copies × 2 logins × 10 = 40 of PostgreSQL's 100 connections.
+            # During an update a third copy runs: 60.
+            - {name: DB_POOL_MAX, value: "10"}
+          envFrom:
+            # APP_DATABASE_URL, AUTH_DATABASE_URL, BETTER_AUTH_SECRET.
+            # The owner's login is not here: the app never gets it.
+            - secretRef: {name: catalogue-app}
+          ports:
+            - {name: http, containerPort: 3000}
+          startupProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: "/api/health?ready", port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 100m, memory: 192Mi}
+            limits: {memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: cache, mountPath: /app/.next/cache}
+      volumes:
+        - name: cache
+          emptyDir: {sizeLimit: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalogue
+spec:
+  selector: {app: catalogue}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+# Node maintenance may take one copy away, never both.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: catalogue
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: catalogue}

@@ -2,11 +2,29 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { demoPassword } from "../scripts/seed-data";
 
+const TOO_MANY = "Too many attempts. Wait a few seconds and try again.";
+
+// Sign-in attempts are limited per address. Locally every test gets an address
+// of its own; a hosted app sees the real one, so there the helper waits.
+let testNumber = 0;
+test.beforeEach(async ({ context }, info) => {
+  await context.setExtraHTTPHeaders({ "x-forwarded-for": `198.51.${info.workerIndex}.${++testNumber}` });
+});
+
+// Against a hosted app every test comes from one address, so a test that counts
+// attempts first lets the ten seconds of the tests before it pass.
+const freshWindow = (page: Page) => (process.env.E2E_BASE_URL ? page.waitForTimeout(10_500) : Promise.resolve());
+
 async function signIn(page: Page, email: string, password = demoPassword) {
-  await page.goto("/sign-in");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await page.goto("/sign-in");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByText(TOO_MANY).or(page.getByText("not correct")).or(page.getByRole("heading", { name: "Components", exact: true }))).toBeVisible();
+    if (!(await page.getByText(TOO_MANY).isVisible())) return;
+    await page.waitForTimeout(10_500);
+  }
 }
 async function as(page: Page, who: "viewer" | "editor") {
   await signIn(page, `${who}@example.com`);
@@ -57,11 +75,60 @@ test("the database refuses a viewer who submits the form for a new component", a
   await expect(page.getByText("Your account is not allowed to do this.")).toBeVisible();
 });
 
+test("the sign-in form refuses a fourth attempt within ten seconds", async ({ page }) => {
+  await freshWindow(page);
+  await page.goto("/sign-in");
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await page.getByLabel("Email").fill("viewer@example.com");
+    await page.getByLabel("Password").fill(`a-wrong-password-${attempt}`);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByText(attempt < 3 ? "The email address or password is not correct." : TOO_MANY)).toBeVisible();
+    if (attempt < 3) await page.reload();
+  }
+  // The right password is refused too, until the ten seconds have passed.
+  await page.getByLabel("Email").fill("viewer@example.com");
+  await page.getByLabel("Password").fill(demoPassword);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByText(TOO_MANY)).toBeVisible();
+});
+
+test("the demo buttons sign in as each role without typing a password", async ({ page }) => {
+  await freshWindow(page);
+  await page.goto("/sign-in");
+  await page.getByRole("button", { name: "Enter as a viewer" }).click();
+  await expect(page.getByText("Viktor Viewer (viewer)")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Enter as an editor" }).click();
+  await expect(page.getByText("Erika Editor (editor)")).toBeVisible();
+  await expect(page.getByText("Demo with invented data")).toBeVisible();
+});
+
+// The demo's password is public. A signed-in visitor must not be able to rename
+// the shared account, change its password or sign the other visitors out.
+test("a signed-in visitor cannot change the shared account", async ({ page, baseURL }) => {
+  await as(page, "viewer");
+  const headers = { origin: baseURL! };
+  const attempts: [string, object][] = [
+    ["update-user", { name: "Renamed" }],
+    ["change-password", { currentPassword: demoPassword, newPassword: "another-long-password" }],
+    ["change-email", { newEmail: "other@example.com" }],
+    ["delete-user", { password: demoPassword }],
+    ["revoke-other-sessions", {}],
+    ["revoke-sessions", {}],
+  ];
+  for (const [path, data] of attempts) {
+    expect([path, (await page.request.post(`/api/auth/${path}`, { headers, data })).status()]).toEqual([path, 404]);
+  }
+  expect((await page.request.get("/api/auth/list-sessions")).status()).toBe(404);
+  await page.goto("/");
+  await expect(page.getByText("Viktor Viewer (viewer)")).toBeVisible();
+});
+
 test("nobody can sign up or make themselves an editor through the auth API", async ({ page, baseURL }) => {
   await as(page, "viewer");
   const headers = { origin: baseURL! };
   const update = await page.request.post("/api/auth/update-user", { headers, data: { role: "editor" } });
-  expect(update.status()).toBe(400);
+  expect(update.status()).toBe(404);
   const signUp = await page.request.post("/api/auth/sign-up/email", { headers, data: { name: "X", email: "x@example.com", password: "long-password", role: "editor" } });
   expect(signUp.status()).toBe(400);
   await page.goto("/");

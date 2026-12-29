@@ -1,4 +1,4 @@
-import { boolean, index, pgSchema, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, pgSchema, text, timestamp } from "drizzle-orm/pg-core";
 
 // Better Auth's tables, in their own schema. The catalogue's login (app_user)
 // has no rights here, so catalogue code cannot read sessions or passwords.
@@ -61,4 +61,12 @@ export const verification = authSchema.table("verification", {
   expiresAt: at("expires_at").notNull(),
   createdAt: at("created_at").notNull().defaultNow(),
   updatedAt: at("updated_at").notNull().defaultNow(),
+});
+
+// Sign-in attempts per address, shared by every copy of the app.
+export const rateLimit = authSchema.table("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });

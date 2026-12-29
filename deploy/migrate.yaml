@@ -1,0 +1,35 @@
+# Applies the migrations before a new version of the app starts. With Argo CD
+# it runs as a PreSync hook: the Deployment changes only after this succeeds.
+# A migration must therefore work with the previous version of the app too
+# (README, "A new version without downtime").
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: catalogue-migrate
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: migrate
+          # The same image as the app, with another command.
+          image: ghcr.io/bok1c4/component-catalogue:REPLACE_WITH_COMMIT
+          command: [node, migrate.cjs]
+          envFrom:
+            # ADMIN_DATABASE_URL: the owner of the tables. Only this job has it.
+            - secretRef: {name: catalogue-migrate}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}

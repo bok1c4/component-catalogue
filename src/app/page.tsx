@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { componentCategory, componentStatus } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
-import { filterSchema, listComponents } from "@/lib/catalogue";
+import { listComponents } from "@/lib/catalogue";
+import { filterSchema } from "@/lib/find-page";
 import { signOut } from "./actions";
 
 export default async function CataloguePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
   const filters = filterSchema.parse(await searchParams);
-  const rows = await listComponents(user.id, filters);
+  const { rows, next } = await listComponents(user.id, filters);
+  const { after, ...kept } = filters;
+  const link = (more: Record<string, string>) => `/?${new URLSearchParams(Object.entries({ ...kept, ...more }).filter((e): e is [string, string] => !!e[1]))}`;
   // Decides which controls to show. What the user may do is decided in the database.
   const isEditor = user.role === "editor";
 
@@ -70,6 +73,12 @@ export default async function CataloguePage({ searchParams }: { searchParams: Pr
           </div>
           <button className="button mt-4">Compare selected</button>
         </form>
+      )}
+      {(after || next) && (
+        <nav aria-label="Pages" className="mt-6 flex gap-3">
+          {after && <Link className="button" href={link({})}>First page</Link>}
+          {next && <Link className="button" href={link({ after: next })}>Next page</Link>}
+        </nav>
       )}
     </>
   );

@@ -25,11 +25,16 @@ export async function resetDatabase(adminUrl: string) {
   const pool = new pg.Pool({ connectionString: adminUrl });
   const db = drizzle(pool);
   await migrate(db, { migrationsFolder: "db/migrations" });
+  await seed(db);
+  await pool.end();
+}
+
+/** Adds the demo accounts and components to a migrated, empty database. */
+export async function seed(db: ReturnType<typeof drizzle>) {
   const password = await hashPassword(demoPassword);
   await db.insert(user).values(people.map((p) => ({ ...p, emailVerified: true })));
   await db.insert(account).values(people.map((p) => ({ id: `account-${p.id}`, accountId: p.id, providerId: "credential", userId: p.id, password })));
   await db.insert(component).values(components.map((c) => ({ ...c, createdBy: "editor-1" })));
-  await pool.end();
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

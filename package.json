@@ -11,10 +11,14 @@
     "db:up": "docker compose up -d --wait",
     "db:generate": "drizzle-kit generate",
     "db:reset": "tsx --env-file=.env scripts/reset-db.ts",
+    "benchmark": "tsx scripts/benchmark.ts",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed": "tsx scripts/seed.ts",
     "test": "vitest run",
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@vercel/functions": "^3.13.0",
     "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",
     "next": "^16.5.3",
@@ -33,6 +37,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.18",
     "typescript": "^5.9.3",

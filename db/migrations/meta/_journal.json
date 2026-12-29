@@ -22,6 +22,27 @@
       "when": 1798559878357,
       "tag": "0002_row_level_security",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798560646204,
+      "tag": "0003_search",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798560646652,
+      "tag": "0004_search_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798561954692,
+      "tag": "0005_rate_limit",
+      "breakpoints": true
     }
   ]
 }

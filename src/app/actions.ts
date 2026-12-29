@@ -1,14 +1,15 @@
 "use server";
 
-import { APIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { asUser } from "@/db/client";
+import { asUser, demoResetIfDue } from "@/db/client";
 import { component, componentCategory, componentStatus } from "@/db/schema";
-import { auth, requireUser } from "@/lib/auth";
+import { auth, requireUser, signInCounted } from "@/lib/auth";
+import { DEMO } from "@/lib/demo";
+import { demoPassword } from "../../scripts/seed-data";
 
 export type FormState = { message?: string; fields?: Record<string, string[] | undefined> };
 
@@ -21,12 +22,18 @@ const signInSchema = z.object({ email: z.email(), password: z.string().min(1) })
 export async function signIn(_: FormState, form: FormData): Promise<FormState> {
   const input = signInSchema.safeParse(Object.fromEntries(form));
   if (!input.success) return { message: "Enter your email address and password." };
-  try {
-    await auth.api.signInEmail({ body: input.data, headers: await headers() });
-  } catch (error) {
-    if (error instanceof APIError) return { message: "The email address or password is not correct." };
-    throw error;
-  }
+  const result = await signInCounted(input.data.email, input.data.password);
+  if (result === "too many") return { message: TOO_MANY };
+  if (result === "refused") return { message: "The email address or password is not correct." };
+  redirect("/");
+}
+
+/** Demo only: enters as one of the two demo accounts, without a password. */
+export async function signInDemo(role: "viewer" | "editor") {
+  if (!DEMO) return;
+  const result = await signInCounted(role === "editor" ? "editor@example.com" : "viewer@example.com", demoPassword);
+  if (result !== "ok") redirect("/sign-in?wait=1");
+  await demoResetIfDue();
   redirect("/");
 }
 
@@ -46,7 +53,8 @@ const componentSchema = z.object({
 });
 
 const postgresCode = (error: unknown) => (error as { cause?: { code?: string } }).cause?.code;
-const NOT_ALLOWED = "Your account is not allowed to do this.";
+const TOO_MANY = "Too many attempts. Wait a few seconds and try again.";
+const NOT_ALLOWED = "Your account is not allowed to do this." + (DEMO ? " The demo also takes at most 200 components." : "");
 
 /** Adds a component, or changes the one whose ID is bound to the form. */
 export async function saveComponent(id: string | null, _: FormState, form: FormData): Promise<FormState> {

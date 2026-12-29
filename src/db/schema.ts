@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { integer, numeric, pgEnum, pgPolicy, pgRole, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, integer, numeric, pgEnum, pgPolicy, pgRole, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema";
 
 export const componentCategory = pgEnum("component_category", ["sensor", "converter", "connector", "microcontroller"]);
@@ -26,7 +26,12 @@ export const component = pgTable(
     createdBy: text("created_by").notNull().references(() => user.id),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
   },
-  () => [
+  (t) => [
+    // For app.search_component_ids. They help from three characters up.
+    index("component_part_number_trgm").using("gin", t.partNumber.op("gin_trgm_ops")),
+    index("component_name_trgm").using("gin", t.name.op("gin_trgm_ops")),
+    index("component_description_trgm").using("gin", t.description.op("gin_trgm_ops")),
+
     // Any policy also turns Row Level Security on for the table. From then on,
     // whatever no policy allows is refused.
     pgPolicy("viewers read published components", { for: "select", to: appUser, using: sql`status = 'published' and ${role} = 'viewer'` }),
