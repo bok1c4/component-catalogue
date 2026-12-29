@@ -1,0 +1,6 @@
+ALTER TABLE "component" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE POLICY "viewers read published components" ON "component" AS PERMISSIVE FOR SELECT TO "app_user" USING (status = 'published' and (select app.current_user_role()) = 'viewer');--> statement-breakpoint
+CREATE POLICY "editors read all components" ON "component" AS PERMISSIVE FOR SELECT TO "app_user" USING ((select app.current_user_role()) = 'editor');--> statement-breakpoint
+CREATE POLICY "editors add components in their own name" ON "component" AS PERMISSIVE FOR INSERT TO "app_user" WITH CHECK ((select app.current_user_role()) = 'editor' and created_by = app.current_user_id());--> statement-breakpoint
+CREATE POLICY "editors change components" ON "component" AS PERMISSIVE FOR UPDATE TO "app_user" USING ((select app.current_user_role()) = 'editor') WITH CHECK ((select app.current_user_role()) = 'editor');--> statement-breakpoint
+CREATE POLICY "editors delete drafts" ON "component" AS PERMISSIVE FOR DELETE TO "app_user" USING ((select app.current_user_role()) = 'editor' and status = 'draft');

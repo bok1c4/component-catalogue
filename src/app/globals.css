@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --color-ink: #17212b;
+  --color-quiet: #52606d;
+  --color-line: #d5dbe1;
+  --color-paper: #f6f8f9;
+  --color-accent: #0b5a7a;
+}
+
+@layer base {
+  :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+}
+@layer components {
+  .field { @apply w-full rounded border border-[#7b8794] bg-white px-3 py-2; }
+  .button { @apply inline-block cursor-pointer rounded border border-accent bg-white px-4 py-2 font-medium text-accent hover:bg-paper; }
+  .button-main { @apply inline-block cursor-pointer rounded border border-accent bg-accent px-4 py-2 font-medium text-white hover:brightness-110; }
+}

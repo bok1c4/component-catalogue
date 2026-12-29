@@ -1,0 +1,17 @@
+name: component-catalogue
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: catalogue
+    ports: ["127.0.0.1:5440:5432"]
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "catalogue", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 30
+volumes:
+  data:
